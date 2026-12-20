@@ -95,9 +95,11 @@ private fun MidadApp(sharedText: String?, resumeCounter: Int, onSharedTextConsum
     var replyDraft by remember { mutableStateOf(prefs.getString(REPLY_DRAFT, "") ?: "") }
 
     LaunchedEffect(resumeCounter) {
-        val latest = readEntries(context, INBOX)
-        inbox.clear()
-        inbox.addAll(latest)
+        if (resumeCounter > 1 && sharedText == null) {
+            val latest = readEntries(context, INBOX)
+            inbox.clear()
+            inbox.addAll(latest)
+        }
     }
 
     LaunchedEffect(sharedText) {
