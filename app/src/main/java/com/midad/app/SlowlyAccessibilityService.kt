@@ -31,7 +31,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceInfo = serviceInfo.apply {
-            packageNames = null
+            packageNames = arrayOf("com.slowlyapp")
             eventTypes = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_SCROLLED or
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -122,6 +122,17 @@ class SlowlyAccessibilityService : AccessibilityService() {
 
     private fun startCapture() {
         if (capturing) return
+        val username = getSharedPreferences("midad_local", MODE_PRIVATE)
+            .getString("slowly_username", "")?.trim().orEmpty()
+        val activePackage = rootInActiveWindow?.packageName?.toString()
+        if (activePackage != "com.slowlyapp") {
+            Toast.makeText(this, "الالتقاط متاح داخل Slowly فقط", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (username.isBlank()) {
+            Toast.makeText(this, "أدخل اسم حسابك في Slowly من الإعدادات أولاً", Toast.LENGTH_LONG).show()
+            return
+        }
         capturing = true
         stepCount = 0
         stagnantSteps = 0
@@ -145,7 +156,14 @@ class SlowlyAccessibilityService : AccessibilityService() {
         }
 
         val before = captured.size
-        collectText(root, captured, 0)
+        val username = getSharedPreferences("midad_local", MODE_PRIVATE)
+            .getString("slowly_username", "")?.trim().orEmpty()
+        if (root.packageName?.toString() != "com.slowlyapp" || username.isBlank()) {
+            root.recycle()
+            finishCapture(complete = false)
+            return
+        }
+        collectOutgoingLetters(root, username, captured, 0)
         val pageKey = captured.joinToString("|").hashCode().toString()
         if (pageKey == lastPageKey || captured.size == before) stagnantSteps++ else stagnantSteps = 0
         lastPageKey = pageKey
@@ -177,6 +195,36 @@ class SlowlyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun collectOutgoingLetters(node: AccessibilityNodeInfo, username: String, output: MutableSet<String>, depth: Int) {
+        if (depth > 35 || output.size > 100) return
+        val label = node.text?.toString()?.trim()
+        if (label.equals(username, ignoreCase = true)) {
+            var ancestor = node.parent
+            var levels = 0
+            while (ancestor != null && levels < 9) {
+                val block = linkedSetOf<String>()
+                collectText(ancestor, block, 0)
+                val normalized = block.filterNot { it.equals(username, ignoreCase = true) }
+                    .joinToString("\n\n").replace(Regex("[\\t ]+"), " ").trim()
+                if (normalized.length >= 40) {
+                    output.add(normalized)
+                    ancestor.recycle()
+                    ancestor = null
+                    break
+                }
+                val parent = ancestor.parent
+                ancestor.recycle()
+                ancestor = parent
+                levels++
+            }
+            ancestor?.recycle()
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            collectOutgoingLetters(child, username, output, depth + 1)
+            child.recycle()
+        }
+    }
     private fun collectText(node: AccessibilityNodeInfo, output: MutableSet<String>, depth: Int) {
         if (depth > 35 || output.size > 4000) return
         if (node.isVisibleToUser) {
@@ -232,7 +280,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
         capturing = false
         handler.removeCallbacksAndMessages(null)
         val pageText = captured.joinToString("\n\n").trim()
-        if (pageText.isNotBlank()) {
+        if (pageText.isNotBlank() && captured.isNotEmpty()) {
             val prefs = getSharedPreferences("midad_local", MODE_PRIVATE)
             val old = JSONArray(prefs.getString("style", "[]") ?: "[]")
             val updated = JSONArray().put(
@@ -248,7 +296,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
                 "حُفظ النص المتاح؛ تعذّر تأكيد اكتمال الصفحة"
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         } else {
-            Toast.makeText(this, "لم يتمكن مِداد من قراءة نص الصفحة", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "لم يُعثر على خطاب يحمل اسم حسابك؛ لم يُحفظ أي نص", Toast.LENGTH_LONG).show()
         }
         bubble?.text = "م"
     }
