@@ -47,7 +47,12 @@ class SlowlyAccessibilityService : AccessibilityService() {
         val packageName = event?.packageName?.toString() ?: return
         if (packageName == "com.slowlyapp") {
             showBubble()
-        } else if (!capturing) {
+        } else {
+            if (capturing) {
+                capturing = false
+                handler.removeCallbacksAndMessages(null)
+                captured.clear()
+            }
             hideBubble()
         }
         // Browsing is passive. Capture starts only after the user taps the floating button.
