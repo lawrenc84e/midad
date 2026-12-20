@@ -2,6 +2,10 @@ package com.midad.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
+import java.net.HttpURLConnection
+import java.net.URL
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +40,7 @@ private const val STYLE = "style"
 private const val DRAFT = "draft"
 private const val REPLY_CONTEXT = "reply_context"
 private const val REPLY_DRAFT = "reply_draft"
+private const val API_KEY = "openai_api_key"
 
 private val Ink = Color(0xFF20232B)
 private val Paper = Color(0xFFF5F1E9)
@@ -55,6 +64,52 @@ private fun writeEntries(context: Context, key: String, entries: List<Entry>) {
     entries.forEach { array.put(JSONObject().put("id", it.id).put("text", it.text)) }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, array.toString()).apply()
 }
+
+
+private fun securePreferences(context: Context) =
+    androidx.security.crypto.EncryptedSharedPreferences.create(
+        context, "midad_secure",
+        androidx.security.crypto.MasterKey.Builder(context)
+            .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM).build(),
+        androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+private suspend fun rewriteInUserStyle(apiKey: String, text: String, incoming: String, samples: List<Entry>): String =
+    withContext(Dispatchers.IO) {
+        val examples = samples.take(12).joinToString("\n\n") { it.text }
+        val systemPrompt = "أنت محرر أدبي يعيد الصياغة بصوت صاحب العينات، لا بصوتك. استخلص إيقاع الجمل وكثافة اللغة والمفردات والاستعارات ومقدار الغموض وطريقة الانتقال بين الأفكار. حافظ على الفكرة الأصلية ولا تضف وقائع أو مشاعر لم يذكرها الكاتب. تجنب الحشو والشرح والعناوين والتعداد. أعد النص وحده. لا تنسخ جملاً كاملة من العينات ولا تخلط رسائل الآخرين بكتابات الكاتب."
+        val userPrompt = buildString {
+            append("عينات مؤكدة من كتابات المستخدم:\n")
+            append(if (examples.isBlank()) "لا توجد عينات؛ أعد الصياغة بتحرير أدبي متزن دون ادعاء محاكاة دقيقة." else examples)
+            if (incoming.isNotBlank()) append("\n\nسياق الرسالة الواردة (للفهم فقط):\n$incoming")
+            append("\n\nالنص المطلوب إعادة صياغته:\n$text")
+        }
+        val payload = JSONObject().put("model", "gpt-4o-mini").put("temperature", 0.85)
+            .put("messages", JSONArray()
+                .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                .put(JSONObject().put("role", "user").put("content", userPrompt)))
+        val connection = URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 20000
+            connection.readTimeout = 60000
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", "Bearer $apiKey")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(response).optJSONObject("error")?.optString("message") }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "تعذر الاتصال بالخدمة (HTTP $code).")
+            }
+            JSONObject(response).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                ?.optString("content")?.trim()?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("لم تصل صياغة من النموذج.")
+        } finally { connection.disconnect() }
+    }
 
 class MainActivity : ComponentActivity() {
     private var sharedText by mutableStateOf<String?>(null)
@@ -90,6 +145,12 @@ private fun MidadApp(sharedText: String?, resumeCounter: Int, onSharedTextConsum
     val inbox = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, INBOX)) } }
     val archive = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, STYLE)) } }
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val securePrefs = remember { securePreferences(context) }
+    var apiKey by remember { mutableStateOf(securePrefs.getString(API_KEY, "") ?: "") }
+    var rewriteResult by remember { mutableStateOf("") }
+    var rewriteError by remember { mutableStateOf("") }
+    var isRewriting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var generalDraft by remember { mutableStateOf(prefs.getString(DRAFT, "") ?: "") }
     var replyContext by remember { mutableStateOf(prefs.getString(REPLY_CONTEXT, "") ?: "") }
     var replyDraft by remember { mutableStateOf(prefs.getString(REPLY_DRAFT, "") ?: "") }
@@ -175,30 +236,36 @@ private fun MidadApp(sharedText: String?, resumeCounter: Int, onSharedTextConsum
                             replyDraft = it
                             prefs.edit().putString(REPLY_DRAFT, it).apply()
                         },
-                        onSendPrompt = {
-                            val examples = archive.take(8).joinToString("\n\n") { it.text }
-                            val prompt = buildString {
-                                append("اكتب رداً على الرسالة الواردة التالية، مستلهماً أسلوبي من عينات كتاباتي المؤكدة دون نسخها حرفياً. ")
-                                append("اكتب بالعربية الأدبية المكثفة، بإيقاع قوي وعمق وغموض غير متكلف، وتجنب الشرح والحشو والعناوين.\n\n")
-                                append("عينات من كتاباتي:\n")
-                                append(if (examples.isBlank()) "لا توجد عينات بعد." else examples)
-                                append("\n\nالرسالة الواردة:\n")
-                                append(replyContext)
+                        apiKey = apiKey,
+                        result = rewriteResult,
+                        error = rewriteError,
+                        loading = isRewriting,
+                        onRewrite = { text ->
+                            rewriteError = ""
+                            rewriteResult = ""
+                            if (apiKey.isBlank()) rewriteError = "أضف مفتاح OpenAI API في الإعدادات أولاً."
+                            else scope.launch {
+                                isRewriting = true
+                                try { rewriteResult = rewriteInUserStyle(apiKey.trim(), text, replyContext, archive) }
+                                catch (e: Exception) { rewriteError = e.message ?: "حدث خطأ أثناء إعادة الصياغة." }
+                                finally { isRewriting = false }
                             }
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, prompt)
-                            }
-                            context.startActivity(Intent.createChooser(send, "إرسال إلى مساعد ذكي"))
+                        },
+                        onResultChange = { rewriteResult = it },
+                        onCopy = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("مِداد", rewriteResult))
                         }
                     )
                     3 -> DraftScreen(generalDraft) {
                         generalDraft = it
                         prefs.edit().putString(DRAFT, it).apply()
                     }
-                    else -> SettingsScreen(onOpenAccessibility = {
-                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    })
+                    else -> SettingsScreen(
+                        apiKey = apiKey,
+                        onApiKeyChange = { apiKey = it; securePrefs.edit().putString(API_KEY, it).apply() },
+                        onOpenAccessibility = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    )
                 }
             }
         }
@@ -323,41 +390,48 @@ private fun StyleScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
 
 @Composable
 private fun ReplyScreen(
-    incoming: String,
-    samples: List<Entry>,
-    value: String,
-    onValueChange: (String) -> Unit,
-    onSendPrompt: () -> Unit
+    incoming: String, samples: List<Entry>, value: String, onValueChange: (String) -> Unit,
+    apiKey: String, result: String, error: String, loading: Boolean,
+    onRewrite: (String) -> Unit, onResultChange: (String) -> Unit, onCopy: () -> Unit
 ) {
-    SectionTitle("صياغة الرد", "استخدم كتاباتك المؤكدة لتوجيه مساعد الكتابة.")
+    var sourceText by remember { mutableStateOf("") }
+    SectionTitle("الصياغة بأسلوبك", "اكتب فكرتك كما هي؛ وسيعيد الذكاء الاصطناعي تحريرها مستلهماً أرشيفك المؤكد.")
     SurfaceCard {
-        Text("الرسالة الواردة", fontWeight = FontWeight.SemiBold)
+        if (incoming.isNotBlank()) {
+            Text("سياق الرسالة الواردة", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Text(incoming, color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
+            Spacer(Modifier.height(10.dp))
+        }
+        Text("نصك", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text(
-            incoming.ifBlank { "اختر «صياغة رد» من إحدى الرسائل الواردة أولاً." },
-            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
-        )
+        OutlinedTextField(value = sourceText, onValueChange = { sourceText = it },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp, max = 220.dp),
+            placeholder = { Text("اكتب رسالتك أو فكرتك الأولية هنا…") }, shape = RoundedCornerShape(16.dp))
         Spacer(Modifier.height(8.dp))
-        Text("عينات أسلوبك المرفقة: ${samples.size.coerceAtMost(8)}", color = Accent, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = onSendPrompt,
-            enabled = incoming.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("إرسال السياق إلى مساعد ذكي") }
-        Text("يفتح قائمة المشاركة في Android؛ اختر ChatGPT أو أي مساعد تستخدمه.", color = Muted, fontSize = 11.sp)
+        Text("عينات الأسلوب المؤكدة المتاحة: ${samples.size} (يُستخدم حتى 12 نصاً)", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(10.dp))
+        Button(onClick = { onRewrite(sourceText) }, enabled = sourceText.isNotBlank() && !loading && apiKey.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()) {
+            if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+            else Text("أعد الصياغة بأسلوبي")
+        }
+        if (apiKey.isBlank()) Text("أضف مفتاح OpenAI API من الإعدادات لتفعيل الصياغة المباشرة.", color = Accent, fontSize = 12.sp)
+        if (error.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
     }
-    Spacer(Modifier.height(12.dp))
-    Text("مسودة الرد", fontWeight = FontWeight.SemiBold, color = Ink)
-    Spacer(Modifier.height(6.dp))
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth().height(230.dp),
-        placeholder = { Text("الصق الرد هنا ثم نقّحه…") },
-        shape = RoundedCornerShape(18.dp)
-    )
-    Text("تُحفظ المسودة تلقائياً على الجهاز.", color = Muted, fontSize = 12.sp)
+    if (result.isNotBlank()) {
+        Spacer(Modifier.height(12.dp))
+        Text("الصياغة المقترحة", fontWeight = FontWeight.SemiBold, color = Ink)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(value = result, onValueChange = onResultChange,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 320.dp), shape = RoundedCornerShape(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onCopy, modifier = Modifier.weight(1f)) { Text("نسخ النص") }
+            OutlinedButton(onClick = { onRewrite(sourceText) }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("صياغة أخرى") }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("لا تُرسل عينات الأرشيف إلى الخدمة إلا عند طلب الصياغة.", color = Muted, fontSize = 11.sp)
 }
 
 @Composable
@@ -375,9 +449,20 @@ private fun DraftScreen(value: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(onOpenAccessibility: () -> Unit) {
+private fun SettingsScreen(apiKey: String, onApiKeyChange: (String) -> Unit, onOpenAccessibility: () -> Unit) {
     SectionTitle("الإعدادات", "الخصوصية وطريقة الاستيراد.")
     SurfaceCard {
+        Text("الذكاء الاصطناعي والصياغة", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text("أدخل مفتاح OpenAI API لتفعيل إعادة الصياغة داخل التطبيق. يُحفظ المفتاح مشفراً على الجهاز، ولا تُرسل عينات الأرشيف والنص إلا عند الضغط على زر الصياغة. استخدام API يُحاسب بصورة منفصلة عن اشتراك ChatGPT.",
+            color = Muted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 19.sp))
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = apiKey, onValueChange = onApiKeyChange, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            label = { Text("مفتاح OpenAI API") }, placeholder = { Text("sk-…") }, shape = RoundedCornerShape(14.dp))
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = Color(0xFFE8E0D5))
+        Spacer(Modifier.height(14.dp))
         Text("الاستيراد من Slowly", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
