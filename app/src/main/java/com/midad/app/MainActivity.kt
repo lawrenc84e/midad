@@ -365,17 +365,19 @@ private fun SettingsScreen(onOpenAccessibility: () -> Unit) {
         Text("الاستيراد من Slowly", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "تستقبل هذه النسخة النصوص عبر مشاركة Android. لا يوجد اتصال مباشر أو API رسمي متحقق منه لـ Slowly.",
-            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+            "تستقبل مِداد النصوص عبر المشاركة، ويمكنها أيضاً التقاط النصوص الظاهرة من Slowly بعد تفعيل خدمة إمكانية الوصول.",
+            color = Muted, fontSize = 13.sp,
+            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
         )
         Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = Color(0xFFE8E0D5))
         Spacer(Modifier.height(14.dp))
-        Text("الالتقاط من Slowly", fontWeight = FontWeight.SemiBold)\n        Spacer(Modifier.height(6.dp))\n        Text("يمكن تفعيل خدمة إمكانية الوصول اختيارياً لالتقاط النصوص الظاهرة أثناء تصفح Slowly. مرّر الرسائل يدوياً لتحميل الأقدم. تُحفظ النصوص في الوارد فقط، ولا يُفترض أنها صادرة منك.", color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))\n        Spacer(Modifier.height(8.dp))\n        Button(onClick = onOpenAccessibility, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات إمكانية الوصول") }\n        Spacer(Modifier.height(14.dp))\n        HorizontalDivider(color = Color(0xFFE8E0D5))\n        Spacer(Modifier.height(14.dp))\n        Text("الالتقاط من Slowly", fontWeight = FontWeight.SemiBold)
+        Text("الالتقاط من Slowly", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "يمكن تفعيل خدمة إمكانية الوصول اختيارياً لالتقاط النصوص الظاهرة أثناء تصفح Slowly. مرّر الرسائل يدوياً لتحميل الأقدم. تُحفظ النصوص في الوارد فقط، ولا يُفترض أنها صادرة منك.",
-            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+            "الخدمة اختيارية ومقيّدة بتطبيق Slowly فقط. افتح إعدادات إمكانية الوصول وفعّل «قارئ Slowly في مِداد». تصفّح الرسائل ومرّر يدوياً لتحميل الأقدم. تُحفظ النصوص في الوارد ولا تُضاف إلى أرشيفك إلا بتأكيدك.",
+            color = Muted, fontSize = 13.sp,
+            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
         )
         Spacer(Modifier.height(8.dp))
         Button(onClick = onOpenAccessibility, modifier = Modifier.fillMaxWidth()) {
@@ -388,7 +390,8 @@ private fun SettingsScreen(onOpenAccessibility: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             "تُحفظ الرسائل والأرشيف والمسودات محلياً في بيانات التطبيق، ولا تُرسل إلى خادم من داخل مِداد.",
-            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+            color = Muted, fontSize = 13.sp,
+            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
         )
     }
 }
