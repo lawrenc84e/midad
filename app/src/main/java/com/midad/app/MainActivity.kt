@@ -2,6 +2,12 @@ package com.midad.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +60,45 @@ private fun writeEntries(context: Context, entries: List<Entry>) {
         .putString(STYLE, array.toString()).apply()
 }
 
+
+private fun xmlEscape(value: String): String = value
+    .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    .replace("\"", "&quot;").replace("'", "&apos;")
+
+private fun writePlainArchive(uri: Uri, content: String, context: Context) {
+    try {
+        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(content) }
+            ?: throw IllegalStateException("تعذر فتح الملف")
+        Toast.makeText(context, "تم حفظ الأرشيف النصي", Toast.LENGTH_LONG).show()
+    } catch (error: Exception) {
+        Toast.makeText(context, "تعذر حفظ الملف: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun writeWordArchive(uri: Uri, content: String, context: Context) {
+    try {
+        val paragraphs = content.split("\\n").joinToString("") { line ->
+            if (line.isBlank()) "<w:p/>" else
+                "<w:p><w:pPr><w:bidi/><w:jc w:val=\"right\"/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space=\"preserve\">${xmlEscape(line)}</w:t></w:r></w:p>"
+        }
+        context.contentResolver.openOutputStream(uri)?.use { output ->
+            ZipOutputStream(output).use { zip ->
+                fun part(name: String, value: String) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(value.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                part("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
+                part("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
+                part("word/document.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$paragraphs<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>""")
+            }
+        } ?: throw IllegalStateException("تعذر فتح الملف")
+        Toast.makeText(context, "تم حفظ ملف Word", Toast.LENGTH_LONG).show()
+    } catch (error: Exception) {
+        Toast.makeText(context, "تعذر حفظ ملف Word: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+    }
+}
+
 private val STYLE_PROMPT = """
 أنت مساعد الكتابة الشخصي لصاحب الأرشيف المرفق. اعتبر النصوص التالية مرجعاً أسلوبياً لصوت الكاتب، لا مادةً للتلخيص أو النقد.
 استخلص من جميع النصوص بصمته الكتابية: معجمه، إيقاع جمله، طريقة بناء الفكرة والانتقال بين الصور، كثافة الدلالة، الاستعارة والرمز، مقدار الغموض والإيحاء، النبرة الفكرية والعاطفية، الجرأة والجموح، وما يتجنبه من الحشو والتعبير المستهلك.
@@ -104,6 +149,13 @@ private fun MidadApp(resumeCounter: Int) {
     var selected by remember { mutableIntStateOf(0) }
     val archive = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context)) } }
     var replyText by remember { mutableStateOf("") }
+    var pendingArchive by remember { mutableStateOf("") }
+    val plainFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) writePlainArchive(uri, pendingArchive, context)
+    }
+    val wordFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
+        if (uri != null) writeWordArchive(uri, pendingArchive, context)
+    }
 
     LaunchedEffect(resumeCounter) {
         if (resumeCounter > 1) {
@@ -151,7 +203,15 @@ private fun MidadApp(resumeCounter: Int) {
                                 putExtra(Intent.EXTRA_SUBJECT, "أرشيف أسلوبي — مِداد")
                                 putExtra(Intent.EXTRA_TEXT, buildStyleExport(archive.toList()))
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, "تصدير أرشيف أسلوبي"))
+                            context.startActivity(Intent.createChooser(shareIntent, "مشاركة أرشيف أسلوبي"))
+                        },
+                        onSaveText = {
+                            pendingArchive = buildStyleExport(archive.toList())
+                            plainFile.launch("أرشيف-أسلوبي-مِداد.txt")
+                        },
+                        onSaveWord = {
+                            pendingArchive = buildStyleExport(archive.toList())
+                            wordFile.launch("أرشيف-أسلوبي-مِداد.docx")
                         }
                     )
                     1 -> ReplyScreen(
@@ -201,7 +261,9 @@ private fun SurfaceCard(content: @Composable ColumnScope.() -> Unit) {
 private fun StyleScreen(
     entries: List<Entry>,
     onDelete: (Entry) -> Unit,
-    onExport: () -> Unit
+    onExport: () -> Unit,
+    onSaveText: () -> Unit,
+    onSaveWord: () -> Unit
 ) {
     SectionTitle("أرشيف أسلوبك", "كل صفحة تحفظها بنفسك من الزر العائم تظهر هنا.")
     if (entries.isEmpty()) {
@@ -245,7 +307,15 @@ private fun StyleScreen(
             Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Archive, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("تصدير أرشيف أسلوبي كاملاً")
+                Text("مشاركة الأرشيف مع أي تطبيق")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onSaveText, modifier = Modifier.fillMaxWidth()) {
+                Text("حفظ كملف ملاحظة نصي (.txt)")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onSaveWord, modifier = Modifier.fillMaxWidth()) {
+                Text("حفظ كملف Word (.docx)")
             }
         }
         Spacer(Modifier.height(10.dp))
