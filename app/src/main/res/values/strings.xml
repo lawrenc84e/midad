@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_service_description">يقرأ النصوص الظاهرة داخل Slowly فقط لإضافتها إلى الوارد المحلي في مِداد. لا يرسلها إلى أي خادم، ولا يضيفها إلى أرشيف كتاباتك دون تأكيدك.</string>
+</resources>
