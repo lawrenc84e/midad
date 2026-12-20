@@ -250,7 +250,7 @@ private fun StyleScreen(
         }
         Spacer(Modifier.height(10.dp))
         LazyColumn(
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.heightIn(max = 420.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
