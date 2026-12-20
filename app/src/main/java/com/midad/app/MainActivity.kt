@@ -12,11 +12,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,11 +26,6 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Ink = Color(0xFF20232B)
-private val Paper = Color(0xFFF5F1E9)
-private val Muted = Color(0xFF77736D)
-private val Accent = Color(0xFF9B6B4A)
-private val CardColor = Color(0xFFFFFCF7)
 private const val PREFS = "midad_local"
 private const val INBOX = "inbox"
 private const val STYLE = "style"
@@ -39,12 +33,19 @@ private const val DRAFT = "draft"
 private const val REPLY_CONTEXT = "reply_context"
 private const val REPLY_DRAFT = "reply_draft"
 
+private val Ink = Color(0xFF20232B)
+private val Paper = Color(0xFFF5F1E9)
+private val Muted = Color(0xFF77736D)
+private val Accent = Color(0xFF9B6B4A)
+private val CardColor = Color(0xFFFFFCF7)
+
 private data class Entry(val id: Long, val text: String)
 
 private fun readEntries(context: Context, key: String): List<Entry> {
-    val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, "[]"))
-    return (0 until array.length()).mapNotNull { i ->
-        val item = array.optJSONObject(i) ?: return@mapNotNull null
+    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, "[]") ?: "[]"
+    val array = JSONArray(raw)
+    return (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
         Entry(item.optLong("id"), item.optString("text"))
     }
 }
@@ -61,12 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedText = extractSharedText(intent)
-        setContent {
-            MidadApp(
-                sharedText = sharedText,
-                onSharedTextConsumed = { sharedText = null }
-            )
-        }
+        setContent { MidadApp(sharedText) { sharedText = null } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -86,60 +82,105 @@ private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selected by remember { mutableIntStateOf(0) }
     val inbox = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, INBOX)) } }
-    val style = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, STYLE)) } }
-    var replyContext by remember { mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(REPLY_CONTEXT, "") ?: "") }
-    var replyDraft by remember { mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(REPLY_DRAFT, "") ?: "") }
-    var draft by remember {
-        mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(DRAFT, "") ?: "")
-    }
+    val archive = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, STYLE)) } }
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var generalDraft by remember { mutableStateOf(prefs.getString(DRAFT, "") ?: "") }
+    var replyContext by remember { mutableStateOf(prefs.getString(REPLY_CONTEXT, "") ?: "") }
+    var replyDraft by remember { mutableStateOf(prefs.getString(REPLY_DRAFT, "") ?: "") }
 
     LaunchedEffect(sharedText) {
         val text = sharedText?.trim()
         if (!text.isNullOrEmpty()) {
-            val entry = Entry(System.currentTimeMillis(), text)
-            inbox.add(0, entry)
+            inbox.add(0, Entry(System.currentTimeMillis(), text))
             writeEntries(context, INBOX, inbox)
-            onSharedTextConsumed()
             selected = 0
+            onSharedTextConsumed()
         }
     }
 
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Accent, onPrimary = Color.White,
-        background = Paper, surface = CardColor, onSurface = Ink
+        primary = Accent, onPrimary = Color.White, background = Paper,
+        surface = CardColor, onSurface = Ink
     )) {
-        val tabs = listOf("الوارد", "أسلوبي", "صياغة", "مسودات", "الإعدادات")
+        val labels = listOf("الوارد", "أسلوبي", "صياغة", "مسودات", "الإعدادات")
+        val icons = listOf(
+            Icons.Rounded.AutoAwesome, Icons.Rounded.Archive, Icons.Rounded.Chat,
+            Icons.Rounded.EditNote, Icons.Rounded.Settings
+        )
         Scaffold(
             containerColor = Paper,
             bottomBar = {
                 NavigationBar(containerColor = CardColor) {
-                    val icons = listOf(Icons.Rounded.AutoAwesome, Icons.Rounded.Archive,
-                        Icons.Rounded.EditNote, Icons.Rounded.Settings)
-                    tabs.forEachIndexed { index, label ->
+                    labels.forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = selected == index,
                             onClick = { selected = index },
                             icon = { Icon(icons[index], contentDescription = label) },
-                            label = { Text(label, fontSize = 11.sp) }
+                            label = { Text(label, fontSize = 10.sp) }
                         )
                     }
                 }
             }
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
-                Spacer(Modifier.height(26.dp))
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
+            ) {
+                Spacer(Modifier.height(22.dp))
                 Text("مِداد", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("مساحةٌ تحفظ صوتك، لا رسائلك فحسب", color = Muted, fontSize = 13.sp)
-                Spacer(Modifier.height(24.dp))
+                Text("مساحة تحفظ صوتك، لا رسائلك فحسب", fontSize = 12.sp, color = Muted)
+                Spacer(Modifier.height(20.dp))
                 when (selected) {
-                    0 -> MessagesScreen(inbox, style) {
-                        style.add(0, it)
-                        writeEntries(context, STYLE, style)
+                    0 -> InboxScreen(
+                        entries = inbox,
+                        archiveCount = archive.size,
+                        onDelete = { entry ->
+                            inbox.removeAll { it.id == entry.id }
+                            writeEntries(context, INBOX, inbox)
+                        },
+                        onConfirm = { entry ->
+                            if (archive.none { it.id == entry.id }) archive.add(0, entry)
+                            inbox.removeAll { it.id == entry.id }
+                            writeEntries(context, STYLE, archive)
+                            writeEntries(context, INBOX, inbox)
+                        },
+                        onReply = { entry ->
+                            replyContext = entry.text
+                            prefs.edit().putString(REPLY_CONTEXT, replyContext).apply()
+                            selected = 2
+                        }
+                    )
+                    1 -> StyleScreen(archive) { entry ->
+                        archive.removeAll { it.id == entry.id }
+                        writeEntries(context, STYLE, archive)
                     }
-                    1 -> StyleScreen(style)
-                    2 -> DraftsScreen(draft) {
-                        draft = it
-                        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(DRAFT, it).apply()
+                    2 -> ReplyScreen(
+                        incoming = replyContext,
+                        samples = archive,
+                        value = replyDraft,
+                        onValueChange = {
+                            replyDraft = it
+                            prefs.edit().putString(REPLY_DRAFT, it).apply()
+                        },
+                        onSendPrompt = {
+                            val examples = archive.take(8).joinToString("\n\n") { it.text }
+                            val prompt = buildString {
+                                append("اكتب رداً على الرسالة الواردة التالية، مستلهماً أسلوبي من عينات كتاباتي المؤكدة دون نسخها حرفياً. ")
+                                append("اكتب بالعربية الأدبية المكثفة، بإيقاع قوي وعمق وغموض غير متكلف، وتجنب الشرح والحشو والعناوين.\n\n")
+                                append("عينات من كتاباتي:\n")
+                                append(if (examples.isBlank()) "لا توجد عينات بعد." else examples)
+                                append("\n\nالرسالة الواردة:\n")
+                                append(replyContext)
+                            }
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, prompt)
+                            }
+                            context.startActivity(Intent.createChooser(send, "إرسال إلى مساعد ذكي"))
+                        }
+                    )
+                    3 -> DraftScreen(generalDraft) {
+                        generalDraft = it
+                        prefs.edit().putString(DRAFT, it).apply()
                     }
                     else -> SettingsScreen()
                 }
@@ -151,46 +192,63 @@ private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
 @Composable
 private fun SectionTitle(title: String, subtitle: String) {
     Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-    Spacer(Modifier.height(6.dp))
-    Text(subtitle, fontSize = 13.sp, color = Muted,
-        style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(5.dp))
+    Text(subtitle, fontSize = 13.sp, color = Muted, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
+    Spacer(Modifier.height(14.dp))
 }
 
 @Composable
 private fun SurfaceCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = CardColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) { Column(Modifier.padding(16.dp), content = content) }
+    ) {
+        Column(Modifier.padding(15.dp), content = content)
+    }
 }
 
 @Composable
-private fun MessagesScreen(inbox: List<Entry>, onConfirmOwnWriting: (Entry) -> Unit, onDelete: (Entry) -> Unit, onReply: (Entry) -> Unit) {
-    SectionTitle("رسائلك", "شارك نصاً من Slowly مع مِداد ليُحفظ هنا على جهازك.")
+private fun InboxScreen(
+    entries: List<Entry>,
+    archiveCount: Int,
+    onDelete: (Entry) -> Unit,
+    onConfirm: (Entry) -> Unit,
+    onReply: (Entry) -> Unit
+) {
+    SectionTitle("الوارد", "شارك نصاً من Slowly مع مِداد ليُحفظ على جهازك.")
     SurfaceCard {
         Text("استيراد رسالة", fontWeight = FontWeight.SemiBold, color = Ink)
-        Spacer(Modifier.height(6.dp))
-        Text("افتح الرسالة في Slowly، اختر مشاركة، ثم اختر مِداد. تُحفظ الرسالة في الوارد ولا تُضاف إلى أرشيف أسلوبك تلقائياً.",
-            color = Muted, fontSize = 13.sp,
-            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "افتح الرسالة في Slowly، اختر مشاركة، ثم اختر مِداد. تبقى الرسائل الواردة منفصلة عن أرشيف كتاباتك.",
+            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+        )
         Spacer(Modifier.height(8.dp))
-        Text("الوارد: ${inbox.size}   •   أرشيفك: ${style.size}", color = Accent, fontSize = 12.sp)
+        Text("الوارد: ${entries.size}   •   أرشيفك: $archiveCount", color = Accent, fontSize = 12.sp)
     }
     Spacer(Modifier.height(12.dp))
-    if (inbox.isEmpty()) {
-        SurfaceCard { Text("لم تصل أي نصوص بعد.", color = Muted) }
+    if (entries.isEmpty()) {
+        SurfaceCard { Text("لا توجد رسائل بعد.", color = Muted) }
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(inbox, key = { it.id }) { entry ->
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
+        ) {
+            items(entries, key = { it.id }) { entry ->
                 SurfaceCard {
                     Text(entry.text, color = Ink, fontSize = 14.sp,
-                        style = androidx.compose.ui.text.TextStyle(lineHeight = 21.sp))
-                    Spacer(Modifier.height(10.dp))
-                    TextButton(onClick = { onConfirmOwnWriting(entry) }) {
-                        Text("أؤكد أن هذا النص من كتابتي — أضفه للأرشيف")
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        TextButton(onClick = { onReply(entry) }) { Text("صياغة رد") }
+                        TextButton(onClick = { onConfirm(entry) }) { Text("هذا من كتابتي") }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { onDelete(entry) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف", tint = Muted)
+                        }
                     }
                 }
             }
@@ -200,21 +258,47 @@ private fun MessagesScreen(inbox: List<Entry>, onConfirmOwnWriting: (Entry) -> U
 
 @Composable
 private fun StyleScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
-    SectionTitle("أرشيف أسلوبك", "لا يصل إلى هذا الأرشيف إلا نص تؤكد بنفسك أنك كتبته.")
+    SectionTitle("أرشيف أسلوبك", "لا يدخل إليه أي نص إلا بعد تأكيدك أنه من كتابتك.")
     if (entries.isEmpty()) {
         SurfaceCard {
             Text("الأرشيف فارغ", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            Text("بعد جمع كتاباتك المؤكدة، ستكون أساس تحليل المفردات والإيقاع والاستعارات وبناء مسودات أقرب إلى صوتك.",
-                color = Muted, fontSize = 13.sp,
-                style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
+            Text(
+                "أضف رسائلك وكتاباتك المؤكدة لتكوين مرجع لغوي تستند إليه صياغة الردود.",
+                color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+            )
         }
-    } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(entries, key = { it.id }) { entry ->
-                SurfaceCard {
-                    Text(entry.text, color = Ink, fontSize = 14.sp,
-                        style = androidx.compose.ui.text.TextStyle(lineHeight = 21.sp))
+        return
+    }
+    val words = entries.flatMap { entry ->
+        Regex("[\\p{L}]{3,}").findAll(entry.text.lowercase()).map { it.value }.toList()
+    }
+    val frequent = words.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(12)
+    val averageLength = entries.sumOf { it.text.length } / entries.size
+    SurfaceCard {
+        Text("ملامح كتابتك", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
+        Text("النصوص: ${entries.size}   •   متوسط الطول: $averageLength حرفاً", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        Text("المفردات الأكثر تكراراً", color = Ink, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(5.dp))
+        Text(frequent.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "—" },
+            color = Accent, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp))
+    }
+    Spacer(Modifier.height(10.dp))
+    LazyColumn(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+        contentPadding = PaddingValues(bottom = 12.dp)
+    ) {
+        items(entries, key = { it.id }) { entry ->
+            SurfaceCard {
+                Text(entry.text, color = Ink, fontSize = 14.sp,
+                    style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = { onDelete(entry) }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف", tint = Muted)
+                    }
                 }
             }
         }
@@ -222,16 +306,53 @@ private fun StyleScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
 }
 
 @Composable
-private fun DraftsScreen(value: String, onValue: (String) -> Unit) {
-    SectionTitle("مسوداتك", "تُحفظ كتابتك تلقائياً على هذا الجهاز.")
-    OutlinedTextField(
-        value = value, onValueChange = onValue,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp),
-        placeholder = { Text("ابدأ من حيث توقفت الكلمات…") },
-        shape = RoundedCornerShape(18.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Accent, unfocusedBorderColor = Color(0xFFD8D0C5)
+private fun ReplyScreen(
+    incoming: String,
+    samples: List<Entry>,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSendPrompt: () -> Unit
+) {
+    SectionTitle("صياغة الرد", "استخدم كتاباتك المؤكدة لتوجيه مساعد الكتابة.")
+    SurfaceCard {
+        Text("الرسالة الواردة", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            incoming.ifBlank { "اختر «صياغة رد» من إحدى الرسائل الواردة أولاً." },
+            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
         )
+        Spacer(Modifier.height(8.dp))
+        Text("عينات أسلوبك المرفقة: ${samples.size.coerceAtMost(8)}", color = Accent, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onSendPrompt,
+            enabled = incoming.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("إرسال السياق إلى مساعد ذكي") }
+        Text("يفتح قائمة المشاركة في Android؛ اختر ChatGPT أو أي مساعد تستخدمه.", color = Muted, fontSize = 11.sp)
+    }
+    Spacer(Modifier.height(12.dp))
+    Text("مسودة الرد", fontWeight = FontWeight.SemiBold, color = Ink)
+    Spacer(Modifier.height(6.dp))
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        placeholder = { Text("الصق الرد هنا ثم نقّحه…") },
+        shape = RoundedCornerShape(18.dp)
+    )
+    Text("تُحفظ المسودة تلقائياً على الجهاز.", color = Muted, fontSize = 12.sp)
+}
+
+@Composable
+private fun DraftScreen(value: String, onValueChange: (String) -> Unit) {
+    SectionTitle("مسوداتك", "مساحة كتابة تحفظ ما تكتبه تلقائياً.")
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        placeholder = { Text("ابدأ من حيث توقفت الكلمات…") },
+        shape = RoundedCornerShape(18.dp)
     )
     Spacer(Modifier.height(8.dp))
     Text("حفظ محلي تلقائي", color = Muted, fontSize = 12.sp)
@@ -239,20 +360,22 @@ private fun DraftsScreen(value: String, onValue: (String) -> Unit) {
 
 @Composable
 private fun SettingsScreen() {
-    SectionTitle("الإعدادات", "التحكم في طريقة عمل مِداد وخصوصية بياناتك.")
+    SectionTitle("الإعدادات", "الخصوصية وطريقة الاستيراد.")
     SurfaceCard {
         Text("الاستيراد من Slowly", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text("هذه المرحلة تستقبل النصوص عبر مشاركة Android. لا يوجد اتصال مباشر أو API رسمي متحقق منه لـ Slowly حتى الآن.",
-            color = Muted, fontSize = 13.sp,
-            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
+        Text(
+            "تستقبل هذه النسخة النصوص عبر مشاركة Android. لا يوجد اتصال مباشر أو API رسمي متحقق منه لـ Slowly.",
+            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+        )
         Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = Color(0xFFE8E0D5))
         Spacer(Modifier.height(14.dp))
         Text("الخصوصية والتخزين", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text("الرسائل والأرشيف والمسودات تُحفظ محلياً في بيانات التطبيق، ولا تُرسل إلى خادم في هذه النسخة.",
-            color = Muted, fontSize = 13.sp,
-            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
+        Text(
+            "تُحفظ الرسائل والأرشيف والمسودات محلياً في بيانات التطبيق، ولا تُرسل إلى خادم من داخل مِداد.",
+            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+        )
     }
 }
