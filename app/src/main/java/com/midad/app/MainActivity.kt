@@ -77,7 +77,7 @@ private fun writePlainArchive(uri: Uri, content: String, context: Context) {
 
 private fun writeWordArchive(uri: Uri, content: String, context: Context) {
     try {
-        val paragraphs = content.split("\\n").joinToString("") { line ->
+        val paragraphs = content.split("\n").joinToString("") { line ->
             if (line.isBlank()) "<w:p/>" else
                 "<w:p><w:pPr><w:bidi/><w:jc w:val=\"right\"/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space=\"preserve\">${xmlEscape(line)}</w:t></w:r></w:p>"
         }
@@ -125,7 +125,7 @@ private fun restoreBackup(uri: Uri, context: Context): Int {
         chunks.mapIndexedNotNull { index, chunk ->
             val text = chunk.lineSequence()
                 .dropWhile { it.isBlank() || it.startsWith("[تنبيه:") }
-                .joinToString("\\n").trim()
+                .joinToString("\n").trim()
             if (text.isBlank()) null else Entry(System.currentTimeMillis() + index, text, !chunk.contains("[تنبيه:"))
         }
     }
