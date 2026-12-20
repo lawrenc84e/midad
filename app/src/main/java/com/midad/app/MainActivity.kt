@@ -73,12 +73,12 @@ private const val STYLE_PROMPT = """
 
 private fun buildStyleExport(entries: List<Entry>): String = buildString {
     appendLine("# أرشيف أسلوبي — مِداد")
-    appendLine("عدد النصوص: \${entries.size}")
+    appendLine("عدد النصوص: ${entries.size}")
     appendLine()
     appendLine("## النصوص المرجعية الكاملة")
     entries.forEachIndexed { index, entry ->
         appendLine()
-        appendLine("### النص \${index + 1}")
+        appendLine("### النص ${index + 1}")
         appendLine(entry.text)
     }
     appendLine()
