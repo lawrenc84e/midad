@@ -222,8 +222,8 @@ private fun MidadApp(resumeCounter: Int) {
         primary = Accent, onPrimary = Color.White, background = Paper,
         surface = CardColor, onSurface = Ink
     )) {
-        val labels = listOf("أسلوبي", "النصوص", "صياغة", "الإعدادات")
-        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.DeleteOutline, Icons.Rounded.Chat, Icons.Rounded.Settings)
+        val labels = listOf("أسلوبي", "رسائلي", "صياغة", "الإعدادات")
+        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.Chat, Icons.Rounded.Chat, Icons.Rounded.Settings)
         Scaffold(
             containerColor = Paper,
             bottomBar = {
@@ -273,7 +273,7 @@ private fun MidadApp(resumeCounter: Int) {
                         },
                         onRestore = { importBackup.launch(arrayOf("application/json", "text/*")) }
                     )
-                    1 -> SavedTextsScreen(
+                    1 -> MyMessagesScreen(
                         entries = archive,
                         onDelete = { entry ->
                             archive.removeAll { it.id == entry.id }
@@ -431,24 +431,24 @@ private fun StyleScreen(
 }
 
 @Composable
-private fun SavedTextsScreen(
+private fun MyMessagesScreen(
     entries: List<Entry>,
     onDelete: (Entry) -> Unit
 ) {
-    SectionTitle("النصوص المحفوظة", "هنا تظهر النصوص التي أُضيفت إلى أرشيفك، ويمكنك مراجعتها وحذف أي منها.")
+    SectionTitle("رسائلي", "الرسائل التي التقطتها من حسابك في Slowly، محفوظة هنا للمراجعة والحذف.")
     if (entries.isEmpty()) {
         SurfaceCard {
-            Text("لا توجد نصوص محفوظة بعد", fontWeight = FontWeight.SemiBold, color = Ink)
+            Text("لا توجد رسائل محفوظة بعد", fontWeight = FontWeight.SemiBold, color = Ink)
             Spacer(Modifier.height(6.dp))
             Text(
-                "لن يظهر هنا إلا ما تحفظه في أرشيف أسلوبك. ستجد كل نص محفوظ في بطاقة مستقلة.",
+                "اضغط زر مِداد داخل Slowly لالتقاط رسائلك الصادرة. ستظهر كل رسالة محفوظة في بطاقة مستقلة.",
                 color = Muted, fontSize = 13.sp,
                 style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
             )
         }
         return
     }
-    Text("${entries.size} نصاً في الأرشيف", color = Muted, fontSize = 12.sp)
+    Text("${entries.size} رسالة في الأرشيف", color = Muted, fontSize = 12.sp)
     Spacer(Modifier.height(10.dp))
     LazyColumn(
         modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
