@@ -14,6 +14,9 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,6 +36,8 @@ private const val PREFS = "midad_local"
 private const val INBOX = "inbox"
 private const val STYLE = "style"
 private const val DRAFT = "draft"
+private const val REPLY_CONTEXT = "reply_context"
+private const val REPLY_DRAFT = "reply_draft"
 
 private data class Entry(val id: Long, val text: String)
 
@@ -82,6 +87,8 @@ private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     val inbox = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, INBOX)) } }
     val style = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, STYLE)) } }
+    var replyContext by remember { mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(REPLY_CONTEXT, "") ?: "") }
+    var replyDraft by remember { mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(REPLY_DRAFT, "") ?: "") }
     var draft by remember {
         mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(DRAFT, "") ?: "")
     }
@@ -101,7 +108,7 @@ private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
         primary = Accent, onPrimary = Color.White,
         background = Paper, surface = CardColor, onSurface = Ink
     )) {
-        val tabs = listOf("رسائل", "أسلوبي", "مسودات", "الإعدادات")
+        val tabs = listOf("الوارد", "أسلوبي", "صياغة", "مسودات", "الإعدادات")
         Scaffold(
             containerColor = Paper,
             bottomBar = {
@@ -161,7 +168,7 @@ private fun SurfaceCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun MessagesScreen(inbox: List<Entry>, style: List<Entry>, onConfirmOwnWriting: (Entry) -> Unit) {
+private fun MessagesScreen(inbox: List<Entry>, onConfirmOwnWriting: (Entry) -> Unit, onDelete: (Entry) -> Unit, onReply: (Entry) -> Unit) {
     SectionTitle("رسائلك", "شارك نصاً من Slowly مع مِداد ليُحفظ هنا على جهازك.")
     SurfaceCard {
         Text("استيراد رسالة", fontWeight = FontWeight.SemiBold, color = Ink)
@@ -192,7 +199,7 @@ private fun MessagesScreen(inbox: List<Entry>, style: List<Entry>, onConfirmOwnW
 }
 
 @Composable
-private fun StyleScreen(entries: List<Entry>) {
+private fun StyleScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
     SectionTitle("أرشيف أسلوبك", "لا يصل إلى هذا الأرشيف إلا نص تؤكد بنفسك أنك كتبته.")
     if (entries.isEmpty()) {
         SurfaceCard {
