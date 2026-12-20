@@ -154,7 +154,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
         root.recycle()
 
         if (scrollNode == null) {
-            finishCapture(complete = true)
+            finishCapture(complete = false)
             return
         }
         val advanced = try {
