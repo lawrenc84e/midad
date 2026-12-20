@@ -182,7 +182,7 @@ private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
                         generalDraft = it
                         prefs.edit().putString(DRAFT, it).apply()
                     }
-                    else -> SettingsScreen()
+                    else -> SettingsScreen(onOpenAccessibility = {\n                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))\n                    })
                 }
             }
         }
@@ -359,7 +359,7 @@ private fun DraftScreen(value: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(onOpenAccessibility: () -> Unit) {
     SectionTitle("الإعدادات", "الخصوصية وطريقة الاستيراد.")
     SurfaceCard {
         Text("الاستيراد من Slowly", fontWeight = FontWeight.SemiBold)
@@ -371,7 +371,7 @@ private fun SettingsScreen() {
         Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = Color(0xFFE8E0D5))
         Spacer(Modifier.height(14.dp))
-        Text("الخصوصية والتخزين", fontWeight = FontWeight.SemiBold)
+        Text("الالتقاط من Slowly", fontWeight = FontWeight.SemiBold)\n        Spacer(Modifier.height(6.dp))\n        Text("يمكن تفعيل خدمة إمكانية الوصول اختيارياً لالتقاط النصوص الظاهرة أثناء تصفح Slowly. مرّر الرسائل يدوياً لتحميل الأقدم. تُحفظ النصوص في الوارد فقط، ولا يُفترض أنها صادرة منك.", color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))\n        Spacer(Modifier.height(8.dp))\n        Button(onClick = onOpenAccessibility, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات إمكانية الوصول") }\n        Spacer(Modifier.height(14.dp))\n        HorizontalDivider(color = Color(0xFFE8E0D5))\n        Spacer(Modifier.height(14.dp))\n        Text("الخصوصية والتخزين", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
             "تُحفظ الرسائل والأرشيف والمسودات محلياً في بيانات التطبيق، ولا تُرسل إلى خادم من داخل مِداد.",
