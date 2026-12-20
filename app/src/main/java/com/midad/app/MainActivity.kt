@@ -233,7 +233,7 @@ private fun InboxScreen(
         SurfaceCard { Text("لا توجد رسائل بعد.", color = Muted) }
     } else {
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.heightIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
@@ -287,7 +287,7 @@ private fun StyleScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
     }
     Spacer(Modifier.height(10.dp))
     LazyColumn(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.heightIn(max = 420.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
         contentPadding = PaddingValues(bottom = 12.dp)
     ) {
@@ -337,7 +337,7 @@ private fun ReplyScreen(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxWidth().height(230.dp),
         placeholder = { Text("الصق الرد هنا ثم نقّحه…") },
         shape = RoundedCornerShape(18.dp)
     )
@@ -350,7 +350,7 @@ private fun DraftScreen(value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxWidth().height(420.dp),
         placeholder = { Text("ابدأ من حيث توقفت الكلمات…") },
         shape = RoundedCornerShape(18.dp)
     )
