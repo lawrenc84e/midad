@@ -77,7 +77,7 @@ private fun MidadApp() {
 private fun SectionTitle(title: String, subtitle: String) {
     Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
     Spacer(Modifier.height(6.dp))
-    Text(subtitle, fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
+    Text(subtitle, fontSize = 13.sp, color = Muted, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
     Spacer(Modifier.height(18.dp))
 }
 
@@ -99,7 +99,7 @@ private fun MessagesScreen() {
         Spacer(Modifier.height(8.dp))
         Text(
             "ستظهر هنا الرسائل التي تختار مشاركتها مع مِداد من Slowly. لن تُعتمد أي رسالة ضمن أرشيف أسلوبك تلقائياً.",
-            color = Muted, fontSize = 13.sp, lineHeight = 20.sp
+            color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
         )
         Spacer(Modifier.height(14.dp))
         OutlinedButton(onClick = { }) { Text("استيراد رسالة — قيد التطوير") }
@@ -108,7 +108,7 @@ private fun MessagesScreen() {
     SurfaceCard {
         Text("مبدأ الخصوصية", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text("رسائلك الواردة منفصلة عن كتاباتك. لا تدخل رسالة إلى أرشيف أسلوبك إلا بعد تأكيدك.", color = Muted, fontSize = 13.sp, lineHeight = 20.sp)
+        Text("رسائلك الواردة منفصلة عن كتاباتك. لا تدخل رسالة إلى أرشيف أسلوبك إلا بعد تأكيدك.", color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
     }
 }
 
@@ -118,7 +118,7 @@ private fun StyleScreen() {
     SurfaceCard {
         Text("الأرشيف فارغ", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text("سيحلل مِداد لاحقاً مفرداتك، طول جملك، صورك واستعاراتك، وإيقاعك دون أن يخلطها برسائل الآخرين.", color = Muted, fontSize = 13.sp, lineHeight = 20.sp)
+        Text("سيحلل مِداد لاحقاً مفرداتك، طول جملك، صورك واستعاراتك، وإيقاعك دون أن يخلطها برسائل الآخرين.", color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
     }
 }
 
@@ -144,12 +144,12 @@ private fun SettingsScreen() {
     SurfaceCard {
         Text("الربط مع Slowly", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text("لم يُفعّل الربط بعد. سنختبر أولاً طرق المشاركة والاستيراد المدعومة، قبل إضافة أي خدمة إمكانية وصول.", color = Muted, fontSize = 13.sp, lineHeight = 20.sp)
+        Text("لم يُفعّل الربط بعد. سنختبر أولاً طرق المشاركة والاستيراد المدعومة، قبل إضافة أي خدمة إمكانية وصول.", color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
         Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = Color(0xFFE8E0D5))
         Spacer(Modifier.height(14.dp))
         Text("التخزين", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text("التوجه التصميمي: تخزين محلي افتراضياً، مع تحكم واضح في التصدير والحذف.", color = Muted, fontSize = 13.sp, lineHeight = 20.sp)
+        Text("التوجه التصميمي: تخزين محلي افتراضياً، مع تحكم واضح في التصدير والحذف.", color = Muted, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp))
     }
 }
