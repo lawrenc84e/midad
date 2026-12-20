@@ -58,11 +58,17 @@ private fun writeEntries(context: Context, key: String, entries: List<Entry>) {
 
 class MainActivity : ComponentActivity() {
     private var sharedText by mutableStateOf<String?>(null)
+    private var resumeCounter by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedText = extractSharedText(intent)
-        setContent { MidadApp(sharedText) { sharedText = null } }
+        setContent { MidadApp(sharedText, resumeCounter) { sharedText = null } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeCounter++
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -78,7 +84,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
+private fun MidadApp(sharedText: String?, resumeCounter: Int, onSharedTextConsumed: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selected by remember { mutableIntStateOf(0) }
     val inbox = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, INBOX)) } }
@@ -87,6 +93,12 @@ private fun MidadApp(sharedText: String?, onSharedTextConsumed: () -> Unit) {
     var generalDraft by remember { mutableStateOf(prefs.getString(DRAFT, "") ?: "") }
     var replyContext by remember { mutableStateOf(prefs.getString(REPLY_CONTEXT, "") ?: "") }
     var replyDraft by remember { mutableStateOf(prefs.getString(REPLY_DRAFT, "") ?: "") }
+
+    LaunchedEffect(resumeCounter) {
+        val latest = readEntries(context, INBOX)
+        inbox.clear()
+        inbox.addAll(latest)
+    }
 
     LaunchedEffect(sharedText) {
         val text = sharedText?.trim()
