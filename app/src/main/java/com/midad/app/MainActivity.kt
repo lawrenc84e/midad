@@ -99,6 +99,29 @@ private fun writeWordArchive(uri: Uri, content: String, context: Context) {
     }
 }
 
+
+private fun buildBackupJson(entries: List<Entry>): String {
+    val array = JSONArray()
+    entries.forEach { array.put(JSONObject().put("id", it.id).put("text", it.text).put("complete", it.complete)) }
+    return JSONObject().put("format", "midad-style-backup").put("version", 1).put("entries", array).toString(2)
+}
+
+private fun restoreBackup(uri: Uri, context: Context): Int {
+    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        ?: throw IllegalStateException("تعذر قراءة الملف")
+    val root = JSONObject(raw)
+    require(root.optString("format") == "midad-style-backup") { "هذا ليس ملف نسخة احتياطية لمِداد" }
+    val array = root.getJSONArray("entries")
+    val restored = (0 until array.length()).mapNotNull { i ->
+        val item = array.optJSONObject(i) ?: return@mapNotNull null
+        Entry(item.optLong("id"), item.optString("text"), item.optBoolean("complete", true))
+    }
+    val existing = readEntries(context)
+    val merged = (restored + existing).distinctBy { it.id }
+    writeEntries(context, merged)
+    return restored.size
+}
+
 private val STYLE_PROMPT = """
 أنت مساعد الكتابة الشخصي لصاحب الأرشيف المرفق. اعتبر النصوص التالية مرجعاً أسلوبياً لصوت الكاتب، لا مادةً للتلخيص أو النقد.
 استخلص من جميع النصوص بصمته الكتابية: معجمه، إيقاع جمله، طريقة بناء الفكرة والانتقال بين الصور، كثافة الدلالة، الاستعارة والرمز، مقدار الغموض والإيحاء، النبرة الفكرية والعاطفية، الجرأة والجموح، وما يتجنبه من الحشو والتعبير المستهلك.
@@ -156,6 +179,21 @@ private fun MidadApp(resumeCounter: Int) {
     val wordFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
         if (uri != null) writeWordArchive(uri, pendingArchive, context)
     }
+    val backupFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) writePlainArchive(uri, pendingArchive, context)
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val count = restoreBackup(uri, context)
+                archive.clear()
+                archive.addAll(readEntries(context))
+                Toast.makeText(context, "استُعيد $count نصاً إلى الأرشيف", Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                Toast.makeText(context, "تعذرت استعادة النسخة: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     LaunchedEffect(resumeCounter) {
         if (resumeCounter > 1) {
@@ -212,7 +250,12 @@ private fun MidadApp(resumeCounter: Int) {
                         onSaveWord = {
                             pendingArchive = buildStyleExport(archive.toList())
                             wordFile.launch("أرشيف-أسلوبي-مِداد.docx")
-                        }
+                        },
+                        onBackup = {
+                            pendingArchive = buildBackupJson(archive.toList())
+                            backupFile.launch("نسخة-احتياطية-مِداد.json")
+                        },
+                        onRestore = { importBackup.launch(arrayOf("application/json", "text/*")) }
                     )
                     1 -> ReplyScreen(
                         value = replyText,
@@ -263,7 +306,9 @@ private fun StyleScreen(
     onDelete: (Entry) -> Unit,
     onExport: () -> Unit,
     onSaveText: () -> Unit,
-    onSaveWord: () -> Unit
+    onSaveWord: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
 ) {
     SectionTitle("أرشيف أسلوبك", "كل صفحة تحفظها بنفسك من الزر العائم تظهر هنا.")
     if (entries.isEmpty()) {
@@ -316,6 +361,14 @@ private fun StyleScreen(
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onSaveWord, modifier = Modifier.fillMaxWidth()) {
                 Text("حفظ كملف Word (.docx)")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
+                Text("إنشاء نسخة احتياطية قابلة للاستعادة (.json)")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
+                Text("استعادة أرشيف من نسخة احتياطية")
             }
         }
         Spacer(Modifier.height(10.dp))
