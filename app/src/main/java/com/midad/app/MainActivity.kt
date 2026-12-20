@@ -196,7 +196,9 @@ private fun MidadApp(sharedText: String?, resumeCounter: Int, onSharedTextConsum
                         generalDraft = it
                         prefs.edit().putString(DRAFT, it).apply()
                     }
-                    else -> SettingsScreen(onOpenAccessibility = {\n                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))\n                    })
+                    else -> SettingsScreen(onOpenAccessibility = {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    })
                 }
             }
         }
