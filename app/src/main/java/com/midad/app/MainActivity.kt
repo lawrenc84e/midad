@@ -333,6 +333,10 @@ private fun StyleScreen(
                 color = Muted, fontSize = 13.sp,
                 style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
             )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
+                Text("استعادة أرشيف من ملف TXT أو نسخة JSON")
+            }
         }
     } else {
         val words = entries.flatMap { entry ->
