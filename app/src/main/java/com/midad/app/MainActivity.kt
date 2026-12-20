@@ -223,7 +223,7 @@ private fun MidadApp(resumeCounter: Int) {
         surface = CardColor, onSurface = Ink
     )) {
         val labels = listOf("أسلوبي", "النصوص", "صياغة", "الإعدادات")
-        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.Description, Icons.Rounded.Chat, Icons.Rounded.Settings)
+        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.DeleteOutline, Icons.Rounded.Chat, Icons.Rounded.Settings)
         Scaffold(
             containerColor = Paper,
             bottomBar = {
@@ -451,7 +451,7 @@ private fun SavedTextsScreen(
     Text("${entries.size} نصاً في الأرشيف", color = Muted, fontSize = 12.sp)
     Spacer(Modifier.height(10.dp))
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
