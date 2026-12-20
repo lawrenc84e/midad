@@ -31,7 +31,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceInfo = serviceInfo.apply {
-            packageNames = arrayOf("com.slowlyapp")
+            packageNames = null
             eventTypes = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_SCROLLED or
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -41,11 +41,22 @@ class SlowlyAccessibilityService : AccessibilityService() {
                 android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                 android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
-        showBubble()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val packageName = event?.packageName?.toString() ?: return
+        if (packageName == "com.slowlyapp") {
+            showBubble()
+        } else if (!capturing) {
+            hideBubble()
+        }
         // Browsing is passive. Capture starts only after the user taps the floating button.
+    }
+
+    private fun hideBubble() {
+        val view = bubble ?: return
+        try { windowManager?.removeView(view) } catch (_: Exception) {}
+        bubble = null
     }
 
     override fun onInterrupt() = Unit
