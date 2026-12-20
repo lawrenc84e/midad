@@ -219,8 +219,8 @@ private fun MidadApp(resumeCounter: Int) {
         primary = Accent, onPrimary = Color.White, background = Paper,
         surface = CardColor, onSurface = Ink
     )) {
-        val labels = listOf("أسلوبي", "صياغة", "الإعدادات")
-        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.Chat, Icons.Rounded.Settings)
+        val labels = listOf("أسلوبي", "النصوص", "صياغة", "الإعدادات")
+        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.Description, Icons.Rounded.Chat, Icons.Rounded.Settings)
         Scaffold(
             containerColor = Paper,
             bottomBar = {
@@ -270,7 +270,14 @@ private fun MidadApp(resumeCounter: Int) {
                         },
                         onRestore = { importBackup.launch(arrayOf("application/json", "text/*")) }
                     )
-                    1 -> ReplyScreen(
+                    1 -> SavedTextsScreen(
+                        entries = archive,
+                        onDelete = { entry ->
+                            archive.removeAll { it.id == entry.id }
+                            writeEntries(context, archive)
+                        }
+                    )
+                    2 -> ReplyScreen(
                         value = replyText,
                         onValueChange = { replyText = it },
                         onShare = { text ->
@@ -407,6 +414,55 @@ private fun StyleScreen(
                         IconButton(onClick = { onDelete(entry) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف", tint = Muted)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedTextsScreen(
+    entries: List<Entry>,
+    onDelete: (Entry) -> Unit
+) {
+    SectionTitle("النصوص المحفوظة", "هنا تظهر النصوص التي أُضيفت إلى أرشيفك، ويمكنك مراجعتها وحذف أي منها.")
+    if (entries.isEmpty()) {
+        SurfaceCard {
+            Text("لا توجد نصوص محفوظة بعد", fontWeight = FontWeight.SemiBold, color = Ink)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "لن يظهر هنا إلا ما تحفظه في أرشيف أسلوبك. ستجد كل نص محفوظ في بطاقة مستقلة.",
+                color = Muted, fontSize = 13.sp,
+                style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+            )
+        }
+        return
+    }
+    Text("${entries.size} نصاً في الأرشيف", color = Muted, fontSize = 12.sp)
+    Spacer(Modifier.height(10.dp))
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+        contentPadding = PaddingValues(bottom = 16.dp)
+    ) {
+        items(entries, key = { it.id }) { entry ->
+            SurfaceCard {
+                if (!entry.complete) {
+                    Text("التقاط غير مكتمل", color = Color(0xFF9A4D36),
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                }
+                Text(
+                    entry.text,
+                    color = Ink,
+                    fontSize = 14.sp,
+                    style = androidx.compose.ui.text.TextStyle(lineHeight = 23.sp)
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = { onDelete(entry) }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف النص", tint = Muted)
                     }
                 }
             }
