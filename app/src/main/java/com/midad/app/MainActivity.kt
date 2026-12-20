@@ -185,6 +185,9 @@ private fun MidadApp(resumeCounter: Int) {
     var selected by remember { mutableIntStateOf(0) }
     val archive = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context)) } }
     var replyText by remember { mutableStateOf("") }
+    var slowlyUsername by remember {
+        mutableStateOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("slowly_username", "") ?: "")
+    }
     var pendingArchive by remember { mutableStateOf("") }
     val plainFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) writePlainArchive(uri, pendingArchive, context)
@@ -289,6 +292,12 @@ private fun MidadApp(resumeCounter: Int) {
                         }
                     )
                     else -> SettingsScreen(
+                        slowlyUsername = slowlyUsername,
+                        onSlowlyUsernameChange = { value ->
+                            slowlyUsername = value
+                            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                .putString("slowly_username", value.trim()).apply()
+                        },
                         onOpenAccessibility = {
                             context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }
@@ -494,9 +503,32 @@ private fun ReplyScreen(
 }
 
 @Composable
-private fun SettingsScreen(onOpenAccessibility: () -> Unit) {
+private fun SettingsScreen(
+    slowlyUsername: String,
+    onSlowlyUsernameChange: (String) -> Unit,
+    onOpenAccessibility: () -> Unit
+) {
     SectionTitle("الإعدادات", "طريقة الالتقاط والصلاحيات.")
     SurfaceCard {
+        Text("حسابك في Slowly", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "اكتب اسم المستخدم كما يظهر أسفل الخطاب في Slowly. سيحفظ مِداد الخطابات التي يتطابق اسم كاتبها مع هذا الاسم فقط؛ اتركه فارغاً لتعطيل الحفظ.",
+            color = Muted, fontSize = 13.sp,
+            style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+        )
+        Spacer(Modifier.height(9.dp))
+        OutlinedTextField(
+            value = slowlyUsername,
+            onValueChange = onSlowlyUsernameChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("اسم المستخدم في Slowly") },
+            placeholder = { Text("اكتب اسمك كما يظهر في الخطاب") }
+        )
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = Color(0xFFE8E0D5))
+        Spacer(Modifier.height(14.dp))
         Text("الزر العائم", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
