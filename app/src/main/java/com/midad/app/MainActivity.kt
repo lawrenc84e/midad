@@ -109,12 +109,25 @@ private fun buildBackupJson(entries: List<Entry>): String {
 private fun restoreBackup(uri: Uri, context: Context): Int {
     val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         ?: throw IllegalStateException("تعذر قراءة الملف")
-    val root = JSONObject(raw)
-    require(root.optString("format") == "midad-style-backup") { "هذا ليس ملف نسخة احتياطية لمِداد" }
-    val array = root.getJSONArray("entries")
-    val restored = (0 until array.length()).mapNotNull { i ->
-        val item = array.optJSONObject(i) ?: return@mapNotNull null
-        Entry(item.optLong("id"), item.optString("text"), item.optBoolean("complete", true))
+    val restored = if (raw.trimStart().startsWith("{")) {
+        val root = JSONObject(raw)
+        require(root.optString("format") == "midad-style-backup") { "تنسيق النسخة الاحتياطية غير معروف" }
+        val array = root.getJSONArray("entries")
+        (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            Entry(item.optLong("id"), item.optString("text"), item.optBoolean("complete", true))
+        }
+    } else {
+        // Import the plain-text archive exported by earlier Midad releases.
+        val body = raw.substringBefore("## تعليمات اعتماد الأسلوب").substringAfter("## النصوص المرجعية الكاملة", "")
+        val chunks = Regex("(?m)^### النص\\s+\\d+\\s*$").split(body).drop(1)
+        require(chunks.isNotEmpty()) { "لم يُعثر على نصوص أرشيف مِداد داخل الملف" }
+        chunks.mapIndexedNotNull { index, chunk ->
+            val text = chunk.lineSequence()
+                .dropWhile { it.isBlank() || it.startsWith("[تنبيه:") }
+                .joinToString("\\n").trim()
+            if (text.isBlank()) null else Entry(System.currentTimeMillis() + index, text, !chunk.contains("[تنبيه:"))
+        }
     }
     val existing = readEntries(context)
     val merged = (restored + existing).distinctBy { it.id }
