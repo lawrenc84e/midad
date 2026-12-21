@@ -231,21 +231,26 @@ class SlowlyAccessibilityService : AccessibilityService() {
         if (!capturing) return
         capturing = false
         handler.removeCallbacksAndMessages(null)
-        val pageText = captured.joinToString("\n\n").trim()
-        if (pageText.isNotBlank()) {
+        val pageEntries = captured.map { it.trim() }.filter { it.isNotBlank() }
+        if (pageEntries.isNotEmpty()) {
             val prefs = getSharedPreferences("midad_local", MODE_PRIVATE)
             val old = JSONArray(prefs.getString("messages", "[]") ?: "[]")
-            val updated = JSONArray().put(
-                JSONObject().put("id", System.currentTimeMillis())
-                    .put("text", pageText).put("complete", complete)
-            )
+            val updated = JSONArray()
+            val baseId = System.currentTimeMillis()
+            pageEntries.forEachIndexed { index, text ->
+                updated.put(
+                    JSONObject().put("id", baseId + index)
+                        .put("text", text).put("complete", complete)
+                )
+            }
             for (index in 0 until old.length()) {
                 val item = old.optJSONObject(index) ?: continue
                 updated.put(item)
             }
-            prefs.edit().putString("messages", updated.toString()).apply()
-            val message = if (complete) "حُفظ النص في «رسائلي»" else
-                "حُفظ النص المتاح؛ تعذّر تأكيد اكتمال الصفحة"
+            prefs.edit().putString("messages", updated.toString())
+                .putBoolean("messages_split_v1", true).apply()
+            val message = if (complete) "حُفظت ${pageEntries.size} مقاطع منفصلة في «رسائلي»" else
+                "حُفظت المقاطع المتاحة؛ تعذّر تأكيد اكتمال الصفحة"
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(this, "لم يتمكن مِداد من قراءة نص الصفحة", Toast.LENGTH_LONG).show()
