@@ -443,7 +443,7 @@ private fun MessagesScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
         Text("${entries.size} لقطة محفوظة", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.heightIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
