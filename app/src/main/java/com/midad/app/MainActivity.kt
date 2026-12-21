@@ -43,13 +43,24 @@ private val CardColor = Color(0xFFFFFCF7)
 private data class Entry(val id: Long, val text: String, val complete: Boolean = true)
 
 private fun readEntries(context: Context, key: String = STYLE): List<Entry> {
-    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getString(key, "[]") ?: "[]"
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val raw = prefs.getString(key, "[]") ?: "[]"
     val array = JSONArray(raw)
-    return (0 until array.length()).mapNotNull { index ->
+    val entries = (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
         Entry(item.optLong("id"), item.optString("text"), item.optBoolean("complete", true))
     }
+    if (key != MESSAGES || prefs.getBoolean("messages_split_v1", false)) return entries
+
+    // Split older page-wide captures into individual text entries where possible.
+    val migrated = entries.flatMap { entry ->
+        val parts = entry.text.split(Regex("\\n{2,}")).map { it.trim() }.filter { it.isNotBlank() }
+        if (parts.size <= 1) listOf(entry)
+        else parts.mapIndexed { index, part -> Entry(entry.id + index, part, entry.complete) }
+    }.distinctBy { it.id }
+    writeEntries(context, migrated, MESSAGES)
+    prefs.edit().putBoolean("messages_split_v1", true).apply()
+    return migrated
 }
 
 private fun writeEntries(context: Context, entries: List<Entry>, key: String = STYLE) {
@@ -186,6 +197,7 @@ private fun MidadApp(resumeCounter: Int) {
     var selected by remember { mutableIntStateOf(0) }
     val archive = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context)) } }
     val messages = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, MESSAGES)) } }
+    var selectedMessageIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var replyText by remember { mutableStateOf("") }
     var pendingArchive by remember { mutableStateOf("") }
     val plainFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -276,8 +288,25 @@ private fun MidadApp(resumeCounter: Int) {
                     )
                     1 -> MessagesScreen(
                         entries = messages,
+                        selectedIds = selectedMessageIds,
+                        onSelectionChange = { selectedMessageIds = it },
+                        onAddToStyle = {
+                            val selected = messages.filter { it.id in selectedMessageIds }
+                            if (selected.isNotEmpty()) {
+                                val existing = archive.map { it.text }.toSet()
+                                val additions = selected.filter { it.text !in existing }
+                                    .mapIndexed { index, entry ->
+                                        Entry(System.currentTimeMillis() + index, entry.text, entry.complete)
+                                    }
+                                archive.addAll(0, additions)
+                                writeEntries(context, archive)
+                                selectedMessageIds = emptySet()
+                                Toast.makeText(context, "أُضيفت ${additions.size} رسالة إلى «أسلوبي»", Toast.LENGTH_LONG).show()
+                            }
+                        },
                         onDelete = { entry ->
                             messages.removeAll { it.id == entry.id }
+                            selectedMessageIds = selectedMessageIds - entry.id
                             writeEntries(context, messages, MESSAGES)
                         }
                     )
@@ -427,20 +456,34 @@ private fun StyleScreen(
 
 
 @Composable
-private fun MessagesScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
-    SectionTitle("رسائلي", "النصوص التي تلتقطها من التطبيقات بزر مِداد العائم.")
+private fun MessagesScreen(
+    entries: List<Entry>,
+    selectedIds: Set<Long>,
+    onSelectionChange: (Set<Long>) -> Unit,
+    onAddToStyle: () -> Unit,
+    onDelete: (Entry) -> Unit
+) {
+    SectionTitle("رسائلي", "كل مقطع محفوظ يظهر مستقلاً. حدّد رسائلك أنت ثم أضفها إلى «أسلوبي».")
     if (entries.isEmpty()) {
         SurfaceCard {
             Text("لا توجد رسائل محفوظة بعد", fontWeight = FontWeight.SemiBold, color = Ink)
             Spacer(Modifier.height(6.dp))
             Text(
-                "افتح التطبيق الذي تريد حفظ نصوصه، ثم اضغط زر مِداد العائم. ستظهر اللقطات هنا، مستقلة عن أرشيف «أسلوبي».",
+                "افتح التطبيق الذي تريد حفظ نصوصه، ثم اضغط زر مِداد العائم. ستظهر المقاطع هنا منفصلة، ويمكنك اختيار رسائلك وإضافتها إلى أرشيف أسلوبك.",
                 color = Muted, fontSize = 13.sp,
                 style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
             )
         }
     } else {
-        Text("${entries.size} لقطة محفوظة", color = Muted, fontSize = 12.sp)
+        Text("${entries.size} رسالة/مقطع محفوظ — المحدد: ${selectedIds.size}", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onAddToStyle,
+            enabled = selectedIds.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("إضافة المحدد إلى أسلوبي")
+        }
         Spacer(Modifier.height(10.dp))
         LazyColumn(
             modifier = Modifier.heightIn(max = 520.dp),
@@ -449,25 +492,36 @@ private fun MessagesScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
         ) {
             items(entries, key = { it.id }) { entry ->
                 SurfaceCard {
-                    Text(
-                        java.text.DateFormat.getDateTimeInstance(
-                            java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
-                        ).format(java.util.Date(entry.id)),
-                        color = Muted, fontSize = 11.sp
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    if (!entry.complete) {
-                        Text("التقاط غير مكتمل", color = Color(0xFF9A4D36),
-                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    Text(entry.text, color = Ink, fontSize = 14.sp,
-                        style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.weight(1f)) {
+                            Checkbox(
+                                checked = entry.id in selectedIds,
+                                onCheckedChange = { checked ->
+                                    onSelectionChange(
+                                        if (checked) selectedIds + entry.id else selectedIds - entry.id
+                                    )
+                                }
+                            )
+                            Column(Modifier.weight(1f).padding(top = 10.dp)) {
+                                Text(
+                                    java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                                    ).format(java.util.Date(entry.id)),
+                                    color = Muted, fontSize = 11.sp
+                                )
+                                if (!entry.complete) {
+                                    Text("التقاط غير مكتمل", color = Color(0xFF9A4D36),
+                                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                         IconButton(onClick = { onDelete(entry) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف", tint = Muted)
                         }
                     }
+                    Spacer(Modifier.height(5.dp))
+                    Text(entry.text, color = Ink, fontSize = 14.sp,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp))
                 }
             }
         }
@@ -504,7 +558,7 @@ private fun SettingsScreen(onOpenAccessibility: () -> Unit) {
         Text("الزر العائم", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "فعّل خدمة مِداد من إعدادات إمكانية الوصول. سيظهر زر عائم فوق التطبيقات. عند ضغطه فقط يبدأ جمع النص من الصفحة الحالية، ثم يمرّر الصفحة تلقائياً حتى نهايتها ويحفظ الناتج كسجل واحد في «أسلوبي».",
+            "فعّل خدمة مِداد من إعدادات إمكانية الوصول. سيظهر زر عائم فوق التطبيقات. عند ضغطه فقط يبدأ جمع النص من الصفحة الحالية، ثم يمرّر الصفحة تلقائياً ويحفظ المقاطع النصية كلّاً على حدة في «رسائلي»، لتختار منها رسائلك وتضيفها إلى «أسلوبي».",
             color = Muted, fontSize = 13.sp,
             style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
         )
