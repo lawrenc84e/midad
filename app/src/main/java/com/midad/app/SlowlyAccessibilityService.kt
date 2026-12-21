@@ -25,6 +25,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
     private var capturing = false
     private var stepCount = 0
     private var stagnantSteps = 0
+    private var missingRootRetries = 0
     private val captured = linkedSetOf<String>()
     private var lastPageKey = ""
 
@@ -125,11 +126,13 @@ class SlowlyAccessibilityService : AccessibilityService() {
         capturing = true
         stepCount = 0
         stagnantSteps = 0
+        missingRootRetries = 0
         captured.clear()
         lastPageKey = ""
         bubble?.text = "…"
         Toast.makeText(this, "مِداد يلتقط الصفحة…", Toast.LENGTH_SHORT).show()
-        handler.post { captureCurrentPage() }
+        // Allow the visible conversation to finish its initial layout before reading.
+        handler.postDelayed({ captureCurrentPage() }, 1000)
     }
 
     private fun captureCurrentPage() {
@@ -140,9 +143,15 @@ class SlowlyAccessibilityService : AccessibilityService() {
         }
         val root = rootInActiveWindow
         if (root == null) {
-            finishCapture(complete = false)
+            missingRootRetries++
+            if (missingRootRetries >= 5) {
+                finishCapture(complete = false)
+            } else {
+                handler.postDelayed({ captureCurrentPage() }, 900)
+            }
             return
         }
+        missingRootRetries = 0
 
         val before = captured.size
         collectText(root, captured, 0)
@@ -170,10 +179,11 @@ class SlowlyAccessibilityService : AccessibilityService() {
             return
         }
         stepCount++
-        if (stagnantSteps >= 2) {
+        if (stagnantSteps >= 4) {
             finishCapture(complete = false)
         } else {
-            handler.postDelayed({ captureCurrentPage() }, 420)
+            // Give the app time to render the next screen and load lazy/network-backed messages.
+            handler.postDelayed({ captureCurrentPage() }, 1600)
         }
     }
 
