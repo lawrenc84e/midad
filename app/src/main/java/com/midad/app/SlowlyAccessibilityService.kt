@@ -234,7 +234,7 @@ class SlowlyAccessibilityService : AccessibilityService() {
         val pageText = captured.joinToString("\n\n").trim()
         if (pageText.isNotBlank()) {
             val prefs = getSharedPreferences("midad_local", MODE_PRIVATE)
-            val old = JSONArray(prefs.getString("style", "[]") ?: "[]")
+            val old = JSONArray(prefs.getString("messages", "[]") ?: "[]")
             val updated = JSONArray().put(
                 JSONObject().put("id", System.currentTimeMillis())
                     .put("text", pageText).put("complete", complete)
@@ -243,8 +243,8 @@ class SlowlyAccessibilityService : AccessibilityService() {
                 val item = old.optJSONObject(index) ?: continue
                 updated.put(item)
             }
-            prefs.edit().putString("style", updated.toString()).apply()
-            val message = if (complete) "حُفظت الصفحة في «أسلوبي»" else
+            prefs.edit().putString("messages", updated.toString()).apply()
+            val message = if (complete) "حُفظ النص في «رسائلي»" else
                 "حُفظ النص المتاح؛ تعذّر تأكيد اكتمال الصفحة"
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         } else {
