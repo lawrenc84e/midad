@@ -32,6 +32,7 @@ import org.json.JSONObject
 
 private const val PREFS = "midad_local"
 private const val STYLE = "style"
+private const val MESSAGES = "messages"
 
 private val Ink = Color(0xFF20232B)
 private val Paper = Color(0xFFF5F1E9)
@@ -41,9 +42,9 @@ private val CardColor = Color(0xFFFFFCF7)
 
 private data class Entry(val id: Long, val text: String, val complete: Boolean = true)
 
-private fun readEntries(context: Context): List<Entry> {
+private fun readEntries(context: Context, key: String = STYLE): List<Entry> {
     val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getString(STYLE, "[]") ?: "[]"
+        .getString(key, "[]") ?: "[]"
     val array = JSONArray(raw)
     return (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
@@ -51,13 +52,13 @@ private fun readEntries(context: Context): List<Entry> {
     }
 }
 
-private fun writeEntries(context: Context, entries: List<Entry>) {
+private fun writeEntries(context: Context, entries: List<Entry>, key: String = STYLE) {
     val array = JSONArray()
     entries.forEach {
         array.put(JSONObject().put("id", it.id).put("text", it.text).put("complete", it.complete))
     }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        .putString(STYLE, array.toString()).apply()
+        .putString(key, array.toString()).apply()
 }
 
 
@@ -184,6 +185,7 @@ private fun MidadApp(resumeCounter: Int) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selected by remember { mutableIntStateOf(0) }
     val archive = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context)) } }
+    val messages = remember { mutableStateListOf<Entry>().apply { addAll(readEntries(context, MESSAGES)) } }
     var replyText by remember { mutableStateOf("") }
     var pendingArchive by remember { mutableStateOf("") }
     val plainFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -212,6 +214,8 @@ private fun MidadApp(resumeCounter: Int) {
         if (resumeCounter > 1) {
             archive.clear()
             archive.addAll(readEntries(context))
+            messages.clear()
+            messages.addAll(readEntries(context, MESSAGES))
         }
     }
 
@@ -219,8 +223,8 @@ private fun MidadApp(resumeCounter: Int) {
         primary = Accent, onPrimary = Color.White, background = Paper,
         surface = CardColor, onSurface = Ink
     )) {
-        val labels = listOf("أسلوبي", "صياغة", "الإعدادات")
-        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.Chat, Icons.Rounded.Settings)
+        val labels = listOf("أسلوبي", "رسائلي", "صياغة", "الإعدادات")
+        val icons = listOf(Icons.Rounded.Archive, Icons.Rounded.Chat, Icons.Rounded.Chat, Icons.Rounded.Settings)
         Scaffold(
             containerColor = Paper,
             bottomBar = {
@@ -270,7 +274,14 @@ private fun MidadApp(resumeCounter: Int) {
                         },
                         onRestore = { importBackup.launch(arrayOf("application/json", "text/*")) }
                     )
-                    1 -> ReplyScreen(
+                    1 -> MessagesScreen(
+                        entries = messages,
+                        onDelete = { entry ->
+                            messages.removeAll { it.id == entry.id }
+                            writeEntries(context, messages, MESSAGES)
+                        }
+                    )
+                    2 -> ReplyScreen(
                         value = replyText,
                         onValueChange = { replyText = it },
                         onShare = { text ->
@@ -396,6 +407,55 @@ private fun StyleScreen(
         ) {
             items(entries, key = { it.id }) { entry ->
                 SurfaceCard {
+                    if (!entry.complete) {
+                        Text("التقاط غير مكتمل", color = Color(0xFF9A4D36),
+                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Text(entry.text, color = Ink, fontSize = 14.sp,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = { onDelete(entry) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف", tint = Muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MessagesScreen(entries: List<Entry>, onDelete: (Entry) -> Unit) {
+    SectionTitle("رسائلي", "النصوص التي تلتقطها من التطبيقات بزر مِداد العائم.")
+    if (entries.isEmpty()) {
+        SurfaceCard {
+            Text("لا توجد رسائل محفوظة بعد", fontWeight = FontWeight.SemiBold, color = Ink)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "افتح التطبيق الذي تريد حفظ نصوصه، ثم اضغط زر مِداد العائم. ستظهر اللقطات هنا، مستقلة عن أرشيف «أسلوبي».",
+                color = Muted, fontSize = 13.sp,
+                style = androidx.compose.ui.text.TextStyle(lineHeight = 20.sp)
+            )
+        }
+    } else {
+        Text("${entries.size} لقطة محفوظة", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
+        ) {
+            items(entries, key = { it.id }) { entry ->
+                SurfaceCard {
+                    Text(
+                        java.text.DateFormat.getDateTimeInstance(
+                            java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                        ).format(java.util.Date(entry.id)),
+                        color = Muted, fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
                     if (!entry.complete) {
                         Text("التقاط غير مكتمل", color = Color(0xFF9A4D36),
                             fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
